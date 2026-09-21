@@ -32,7 +32,12 @@
 #define APM_CMD_RSP_GET_SPF_STATE 0x02001007
 #define APM_MODULE_INSTANCE_ID   0x00000001
 #define GPR_SVC_ADSP_CORE 0x3
-#define ADD_CHILD_DEVICES_APM_TIMEOUT_MS 10000
+/* Halium starts the Android container - and thus the vendor daemons that bring
+ * up the ADSP audio protection domain - far later than stock Android. Measured
+ * on Asteroids the APM reports ready at ~83 s while the ADSP itself is up at
+ * ~7 s. At 10 s the machine driver is never enumerated and no sound card is
+ * ever created. */
+#define ADD_CHILD_DEVICES_APM_TIMEOUT_MS 120000
 
 struct spf_core {
 	struct gpr_device *adev;
