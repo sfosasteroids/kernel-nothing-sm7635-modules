@@ -87,7 +87,7 @@
 #define CDSP1_DOMAIN_ID (4)
 
 #define NUM_CHANNELS	5	/* adsp, mdsp, slpi, cdsp, cdsp1*/
-#define NUM_SESSIONS	14	/* max 11 compute, 3 cpz */
+#define NUM_SESSIONS	16	/* 13 context banks + 2 shared-cb duplicates */
 
 /* Default maximum sessions allowed per process */
 #define DEFAULT_MAX_SESS_PER_PROC 4
