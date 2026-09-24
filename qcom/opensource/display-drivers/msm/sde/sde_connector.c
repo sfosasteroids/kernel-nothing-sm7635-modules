@@ -2926,13 +2926,22 @@ static ssize_t store_fp_status(struct kobject *kobj,struct kobj_attribute *attr,
 
 	rc = kstrtoul(buf, 0, &fp_status);
 
-	if (!fp_status) {
-		mutex_lock(&sde_conn->lock);
-		mode = sde_conn->dpms_mode;
-		mutex_unlock(&sde_conn->lock);
-		if (mode != DRM_MODE_DPMS_OFF)
-			rc = _sde_connector_update_finger_hbm_status(sde_conn);
-	}
+	/*
+	 * Apply local HBM right away in both directions. Upstream only applied
+	 * "off" here and left "on" to the next sde_connector_prepare_commit(),
+	 * relying on Android's SystemUI to commit a frame (its UDFPS overlay)
+	 * as soon as the finger lands. Without that frame the panel never
+	 * enters LHBM, the fingerprint driver never gets FP_UI_READY, and the
+	 * Goodix HAL times out waiting for the "UI ready" netlink message: a
+	 * compositor that is idle (Lomiri on a static screen) makes UDFPS
+	 * captures depend on an unrelated redraw. The commit path still calls
+	 * the same helper; it returns early once the state already matches.
+	 */
+	mutex_lock(&sde_conn->lock);
+	mode = sde_conn->dpms_mode;
+	mutex_unlock(&sde_conn->lock);
+	if (mode != DRM_MODE_DPMS_OFF)
+		rc = _sde_connector_update_finger_hbm_status(sde_conn);
 
 	return size;
 }
