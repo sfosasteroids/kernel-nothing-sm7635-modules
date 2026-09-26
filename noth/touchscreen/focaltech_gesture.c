@@ -33,6 +33,8 @@
 * 1.Included header files
 *****************************************************************************/
 #include "focaltech_core.h"
+#include <linux/ktime.h>
+#include <linux/timekeeping.h>
 
 /******************************************************************************
 * Private constant and macro definitions using #define
@@ -68,6 +70,9 @@
 #define GESTURE_Z                               0x41
 #define GESTURE_C                               0x34
 #define GESTURE_CLICK                           0x27
+
+/* Longest gap between the two clicks of a double tap */
+#define FTS_DOUBLE_TAP_MS                       400
 
 /*****************************************************************************
 * Private enumerations, structures and unions using typedef
@@ -336,7 +341,9 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
         gesture = KEY_GESTURE_DOWN;
         break;
     case GESTURE_DOUBLECLICK:
-        gesture = KEY_GESTURE_U;
+        /* Android maps KEY_U to WAKEUP in a key layout file; Linux userspace
+         * (Ubuntu Touch's repowerd/Lomiri) expects KEY_WAKEUP itself. */
+        gesture = KEY_WAKEUP;
         break;
     case GESTURE_O:
         gesture = KEY_GESTURE_O;
@@ -370,7 +377,25 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
             fts_data->single_tap_pressed = 1;
             sysfs_notify(&fts_data->dev->kobj, NULL, "fts_gesture_single_tap_pressed");
         }
-        fallthrough;
+        /*
+         * This panel's firmware reports every tap as GESTURE_CLICK and never
+         * GESTURE_DOUBLECLICK, so pair two clicks into a double tap. Boot
+         * time, not monotonic: the SoC may suspend between the two taps.
+         */
+        {
+            static ktime_t last_click;
+            ktime_t now = ktime_get_boottime();
+
+            if (last_click &&
+                ktime_ms_delta(now, last_click) <= FTS_DOUBLE_TAP_MS) {
+                last_click = 0;
+                gesture = KEY_WAKEUP;
+                break;
+            }
+            last_click = now;
+        }
+        gesture = -1;
+        break;
     default:
         gesture = -1;
         break;
@@ -535,6 +560,7 @@ int fts_gesture_init(struct fts_ts_data *ts_data)
 
     FTS_FUNC_ENTER();
     input_set_capability(input_dev, EV_KEY, KEY_POWER);
+    input_set_capability(input_dev, EV_KEY, KEY_WAKEUP);
     input_set_capability(input_dev, EV_KEY, KEY_GESTURE_U);
     input_set_capability(input_dev, EV_KEY, KEY_GESTURE_UP);
     input_set_capability(input_dev, EV_KEY, KEY_GESTURE_DOWN);
